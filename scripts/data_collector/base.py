@@ -289,7 +289,7 @@ class Normalize:
     def format_data(self, df: pd.DataFrame):
         if self.interval == "1d":
             try:
-                pd.to_datetime(df.iloc[-1]["date"], format="%Y-%m-%d", errors="raise")
+                pd.to_datetime(df.iloc[-1][self._date_field_name], format="%Y-%m-%d", errors="raise")
             except Exception:
                 df = df.iloc[:-1]
         return df
