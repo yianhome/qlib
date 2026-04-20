@@ -89,14 +89,32 @@ def get_calendar_list(bench_code="CSI300") -> List[pd.Timestamp]:
             calendar = df.index.get_level_values(level="date").map(pd.Timestamp).unique().tolist()
         else:
             if bench_code.upper() == "ALL":
-                import akshare as ak  # pylint: disable=C0415
+                # yianhome fork: replace akshare+sina with Tushare pro.trade_cal.
+                # finance.sina.com.cn terminates TLS mid-handshake intermittently
+                # from CN-adjacent runners, which killed the entire normalize step
+                # with SSLEOFError. Tushare is already a required dependency of
+                # the parent pipeline (TUSHARE env token must be set).
+                import os  # pylint: disable=C0415
+                import tushare as ts  # pylint: disable=C0415
 
-                trade_date_df = ak.tool_trade_date_hist_sina()
-                trade_date_list = trade_date_df["trade_date"].tolist()
-                trade_date_list = [pd.Timestamp(d) for d in trade_date_list]
-                dates = pd.DatetimeIndex(trade_date_list)
+                token = os.environ.get("TUSHARE") or os.environ.get("TUSHARE_TOKEN")
+                if not token:
+                    raise RuntimeError(
+                        "TUSHARE (or TUSHARE_TOKEN) env var is required for "
+                        "get_calendar_list('ALL') in this fork."
+                    )
+                pro = ts.pro_api(token)
+                end_date = pd.Timestamp.today().strftime("%Y%m%d")
+                trade_date_df = pro.trade_cal(
+                    exchange="SSE",
+                    is_open="1",
+                    start_date="20000101",
+                    end_date=end_date,
+                    fields="cal_date",
+                )
+                dates = pd.DatetimeIndex(sorted(trade_date_df["cal_date"].tolist()))
                 filtered_dates = dates[(dates >= "2000-01-04") & (dates <= pd.Timestamp.today().normalize())]
-                calendar = filtered_dates.tolist()
+                calendar = [pd.Timestamp(d) for d in filtered_dates]
             else:
                 end_date = time.strftime("%Y-%m-%d", time.localtime())
                 calendar = _get_calendar(end_date=end_date)
